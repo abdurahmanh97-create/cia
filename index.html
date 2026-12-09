@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f1220"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<title>CIA Part 2 Arena</title>
+<meta name="claude:search" content="A playable prototype of a study game for the CIA Part 2 exam. Pick a game mode such as Quiz Sprint, Flashcard Flip or Vouch or Trace, or pick one of 14 study units and guess the hidden key term in Gleim's statements. Earn XP and streaks, and mark which planned features to keep or cut. Looks like a dark arcade-style quiz app, similar to Duolingo or Kahoot.">
+<style>
+:root{--bg:#0f1220;--card:#181c30;--card2:#20253d;--tx:#eef0ff;--mut:#9aa1c7;--acc:#7c5cff;--acc2:#22d3a6;--bad:#ff5c7a;--warn:#ffc247;--bd:#2c3250}
+@media(prefers-color-scheme:light){:root{--bg:#f3f4fb;--card:#fff;--card2:#eef0fb;--tx:#171a33;--mut:#5b6290;--bd:#d9dcf0}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);line-height:1.45}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:880px;margin:0 auto;padding:16px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.logo{font-weight:800;font-size:20px;letter-spacing:.3px}
+.tag{font-size:11px;background:var(--warn);color:#2b2000;padding:2px 8px;border-radius:99px;font-weight:700}
+.stats{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.pill{background:var(--card);border:1px solid var(--bd);border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600}
+.xpbar{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin-bottom:16px}
+.xpbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .4s}
+h2{font-size:15px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;margin:22px 0 10px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+</style>
+<div class="wrap">
+  <div class="top">
+    <div class="logo">🎯 CIA Part 2 Arena</div>
+    <div class="stats"><span class="pill" id="sLvl">Lv 1</span><span class="pill" id="sXp">0 XP</span><span class="pill" id="sStreak">🔥 0</span></div>
+  </div>
+  <div class="xpbar"><i id="xpFill"></i></div>
+  <div class="tabs"><button class="on" data-t="play">🎮 Play</button><button data-t="plan">🧩 Features: keep / cut</button></div>
+
+  <div id="tab-play">
+    <div id="hub">
+      <h2>Pick a game</h2>
+      <div class="grid" id="modes"></div>
+      <h2>📖 Gleim Key Statements: pick a study unit</h2>
+      <p class="intro">Every statement here is Gleim's exact wording, taken from the text Gleim marks in bold. You see the statement with the key term hidden. Pick the right term.</p>
+      <div class="grid" id="sus"><p class="hint">Loading study units…</p></div>
+      <h2>Your weak-spot map <span class="sample">sample data, will be fed from your Gleim scores</span></h2>
+      <div class="map" id="map"></div>
+    </div>
+    <div id="game" hidden></div>
+  </div>
+
+  <div id="tab-plan" hidden>
+    <p class="intro">These are my ideas. Tap each one: <b>Keep</b>, <b>Maybe</b> or <b>Cut</b>. Then add your own ideas at the bottom and tell me in chat.</p>
+    <div id="feats"></div>
+    <h2>Your own ideas</h2>
+    <textarea id="notes" rows="4" placeholder="e.g. Add a Somali-English glossary, add a timer for exam pace..."></textarea>
+    <p class="hint">Your choices are saved in this browser. When you're ready, tell me what you chose in chat.</p>
+  </div>
+</div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.mode{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;cursor:pointer;text-align:left;color:var(--tx);transition:transform .15s,border-color .15s;font:inherit}
+.mode:hover{transform:translateY(-3px);border-color:var(--acc)}
+.mode .ic{font-size:28px}.mode b{display:block;font-size:17px;margin:6px 0 2px}.mode span{font-size:13px;color:var(--mut)}
+.mode.soon{opacity:.55;cursor:default}.mode.soon:hover{transform:none;border-color:var(--bd)}
+.badge{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--acc2);color:#032b20;margin-top:8px}
+.badge.s{background:var(--card2);color:var(--mut)}
+.sample{font-size:10px;text-transform:none;letter-spacing:0;background:var(--card2);padding:2px 8px;border-radius:99px;margin-left:6px}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.cell{border-radius:12px;padding:10px;font-size:12px;border:1px solid var(--bd);background:var(--card)}
+.cell b{display:block;font-size:14px}
+.cell.r{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--card))}
+.cell.y{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--card))}
+.cell.g{border-color:var(--acc2);background:color-mix(in srgb,var(--acc2) 14%,var(--card))}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:18px}
+.ghead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.ghead .back{background:var(--card2);border:0;color:var(--tx);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:700}
+.hearts{margin-left:auto;font-size:18px;letter-spacing:2px}
+.prog{flex:1;height:8px;background:var(--card2);border-radius:99px;overflow:hidden}.prog i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.q{font-size:18px;font-weight:650;margin:6px 0 16px}
+.su{font-size:11px;color:var(--mut);font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+.opt{display:block;width:100%;text-align:left;background:var(--card2);border:2px solid transparent;color:var(--tx);border-radius:12px;padding:12px 14px;margin-bottom:9px;font:inherit;cursor:pointer;transition:border-color .15s,transform .1s}
+.opt:hover{border-color:var(--acc)}.opt:active{transform:scale(.99)}
+.opt.ok{border-color:var(--acc2);background:color-mix(in srgb,var(--acc2) 20%,var(--card2))}
+.opt.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 20%,var(--card2))}
+.opt[disabled]{cursor:default}
+.why{margin-top:10px;padding:12px;border-radius:12px;background:var(--card2);font-size:14px}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:12px 20px;font-weight:700;font:inherit;font-weight:700;cursor:pointer;margin-top:12px}
+.btn.alt{background:var(--card2);color:var(--tx)}
+.flip{perspective:900px;height:230px;cursor:pointer;margin-bottom:10px}
+.fi{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.flip.f .fi{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;display:flex;align-items:center;justify-content:center;text-align:center;padding:22px;font-size:19px;font-weight:650;background:var(--card2);border:1px solid var(--bd)}
+.face.b{transform:rotateY(180deg);background:linear-gradient(135deg,var(--acc),#4b8bff);color:#fff;font-size:16px;font-weight:550;white-space:pre-line}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.vt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.vt .opt{text-align:center;font-weight:800}
+.big{font-size:44px;text-align:center}.center{text-align:center}
+.feat{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin-bottom:9px;flex-wrap:wrap}
+.feat .t{flex:1;min-width:200px}.feat .t b{display:block}.feat .t span{font-size:13px;color:var(--mut)}
+.seg{display:flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--card2);color:var(--tx);padding:8px 12px;cursor:pointer;font-weight:700;font-size:13px}
+.seg button.k.on{background:var(--acc2);color:#032b20}.seg button.m.on{background:var(--warn);color:#2b2000}.seg button.c.on{background:var(--bad);color:#fff}
+textarea{width:100%;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:12px;font:inherit}
+.intro,.hint{color:var(--mut);font-size:14px}
+.su-card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;cursor:pointer;text-align:left;color:var(--tx);font:inherit;transition:transform .15s,border-color .15s}
+.su-card:hover{transform:translateY(-2px);border-color:var(--acc)}
+.su-card b{display:block;font-size:15px}.su-card span{font-size:12px;color:var(--mut)}
+.su-card .dm{float:right;font-size:10px;font-weight:800;padding:2px 7px;border-radius:99px;background:var(--card2)}
+.mbar{height:6px;background:var(--card2);border-radius:99px;margin-top:8px;overflow:hidden}.mbar i{display:block;height:100%;background:var(--acc2)}
+.stmt{font-size:16px;line-height:1.6;margin:6px 0 16px}
+.blank{display:inline-block;min-width:60px;border-bottom:3px solid var(--acc);color:transparent;user-select:none;margin:0 2px}
+.hit{background:color-mix(in srgb,var(--acc2) 30%,transparent);border-radius:4px;padding:0 3px;font-weight:700}
+.pop{animation:pop .4s}@keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
+</style>
+
+<script>
+/* ---------- data (sample: from your "questions I missed" doc) ---------- */
+let QS=[];
+const CARDS=[
+["COSO: 5 components","1. Control environment\n2. Risk assessment\n3. Control activities\n4. Information & communication\n5. Monitoring activities"],
+["Porter's Five Forces","1. Rivalry among competitors\n2. Threat of new entrants\n3. Threat of substitutes\n4. Buyer power\n5. Supplier power"],
+["3 CAAT techniques","1. Test data\n2. Integrated test facility (ITF)\n3. Parallel simulation"],
+["Vouching vs Tracing","VOUCH: ledger → source docs\n(tests occurrence / overstatement)\n\nTRACE: source docs → ledger\n(tests completeness / understatement)"],
+["BCG matrix","Star = high share, high growth\nCash cow = high share, low growth\nQuestion mark = low share, high growth\nDog = low share, low growth"],
+["Seven qualities of communication (AOCCCCT)","Accurate · Objective · Clear · Concise · Constructive · Complete · Timely"],
+["Financial statement assertions","Occurrence · Completeness · Existence · Valuation · Rights & obligations · Cutoff · Classification"],
+["Domain weights, Part 2","A: Engagement planning 50%\nB: Info gathering & analysis 40%\nC: Supervision & communication 10%"]
+];
+const VT=[
+["Start at the general ledger and examine supporting invoices","V","Ledger → documents = vouching."],
+["Start with shipping documents and follow them into the sales journal","T","Documents → ledger = tracing."],
+["Goal: find fictitious or overstated sales","V","Overstatement/occurrence = vouch."],
+["Goal: find unrecorded sales (understatement)","T","Completeness = trace."],
+["Testing that every recorded expense is backed by a real purchase","V","Existence of recorded items = vouch."],
+["Testing that every goods-received note reached the payables records","T","Completeness = trace."]
+];
+const MAP=[["SU 8","Testing / assertions","r","~15% of exam"],["SU 2","Strategy","r",""],["SU 6","Projects","r",""],["SU 3–4","Systems & IT","y",""],["SU 1","Governance","g",""],["SU 9","Accounting","y",""],["Domain B","SU 10–12 · 40%","y",""],["Domain C","SU 13–14 · 10%","g",""]];
+const MODES=[
+["⚡","Quiz Sprint","10 questions, 3 hearts, streak bonus. Every wrong answer explains why.","quiz",true],
+["🃏","Flashcard Flip","Tap to flip. Mark 'Got it' or 'Again' and the hard ones come back.","cards",true],
+["🔀","Vouch or Trace?","Fast sorting game for the direction trap that cost you marks in SU 8.","vt",true],
+["🧠","Mnemonic Builder","Fill in missing letters: A-O-C-C-C-C-T, DOCAC, COSO…","x",false],
+["⏱️","Mock Exam Mode","100 questions, 2 hours, mixed domains, weighted 50/40/10.","x",false],
+["🎯","Weak-Spot Boss Fights","One boss per weak SU. Beat it 3 times to unlock the next.","x",false],
+["🔁","Missed-Question Rematch","Re-asks everything you got wrong, spaced out over days.","x",false]
+];
+const FEATS=[
+["XP, levels and daily streak","Points and a 🔥 streak so you come back every day.","k"],
+["Hearts (3 lives) in Quiz Sprint","Adds pressure like the real exam. Can be turned off.","k"],
+["Weak-spot map from your Gleim scores","Home screen shows SU 8, 2 and 6 in red and picks questions from them first.","k"],
+["Spaced repetition (missed ones return)","Wrong answers come back after 1, 3 and 7 days.","k"],
+["Mnemonic Builder","Complete the acronyms: COSO, AOCCCCT, DOCAC, CAAT, SCARE…","m"],
+["Mock Exam mode with timer","100 Qs / 2 h, with the 50/40/10 domain mix and a score out of 600-style scale.","m"],
+["Boss fights per weak Study Unit","Each weak SU is a boss with its own health bar.","m"],
+["Reason-for-miss tagging","After a wrong answer: 'didn't know' / 'misread' / 'rushed' / 'narrowed to 2'.","m"],
+["Memory-palace story mode","Short story per SU (e.g. SU 4 cybersecurity) as a read-through.","m"],
+["Sound effects and confetti","Fun, but optional. Mute switch included.","m"],
+["Works offline on your phone","One file you can add to the home screen.","k"],
+["Leaderboard with friends","Compete with other candidates. Needs accounts, so probably cut.","c"]
+];
+/* ---------- state ---------- */
+let S={xp:0,streak:0,last:"",choices:{},notes:""};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem("ciaArena")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("ciaArena",JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+function hud(){const lvl=Math.floor(S.xp/100)+1;$("sLvl").textContent="Lv "+lvl;$("sXp").textContent=S.xp+" XP";$("sStreak").textContent="🔥 "+S.streak;$("xpFill").style.width=(S.xp%100)+"%"}
+function addXp(n){S.xp+=n;const t=new Date().toDateString();if(S.last!==t){S.streak=(S.last?S.streak:0)+1;S.last=t}save();hud()}
+/* ---------- hub ---------- */
+$("modes").innerHTML=MODES.map((m,i)=>`<button class="mode ${m[4]?"":"soon"}" data-i="${i}"><div class="ic">${m[0]}</div><b>${m[1]}</b><span>${m[2]}</span><br><i class="badge ${m[4]?"":"s"}">${m[4]?"PLAYABLE NOW":"PLANNED"}</i></button>`).join("");
+$("map").innerHTML=MAP.map(c=>`<div class="cell ${c[2]}"><b>${c[0]}</b>${c[1]}</div>`).join("");
+$("modes").addEventListener("click",e=>{const b=e.target.closest(".mode");if(!b)return;const m=MODES[b.dataset.i];if(m[4])start(m[3])});
+document.querySelector(".tabs").addEventListener("click",e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b===e.target));$("tab-play").hidden=t!=="play";$("tab-plan").hidden=t!=="plan"});
+/* ---------- game shell ---------- */
+const G=$("game");
+function shell(title,extra){G.hidden=false;$("hub").hidden=true;G.innerHTML=`<div class="panel"><div class="ghead"><button class="back" id="bk">← Menu</button><b>${title}</b><div class="prog"><i id="pg"></i></div>${extra||""}</div><div id="stage"></div></div>`;$("bk").onclick=()=>{if(typeof suCards==="function"&&D.length)suCards();home()}}
+function home(){G.hidden=true;$("hub").hidden=false}
+const shuf=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
+function alert0(){shell("Quiz Sprint");$("stage").innerHTML='<p class="intro">Load your questions file first (see the study unit section on the menu).</p>'}
+function start(k){({quiz,cards,vt})[k]()}
+/* ---------- quiz sprint ---------- */
+function quiz(){
+  if(!QS.length){alert0();return}
+  const qs=shuf(QS).slice(0,10);let i=0,hp=3,ok=0,st=0;
+  shell("Quiz Sprint",`<span class="hearts" id="hp"></span>`);
+  const draw=()=>{
+    $("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp);$("pg").style.width=(i/qs.length*100)+"%";
+    if(hp<=0||i>=qs.length)return end();
+    const q=qs[i];
+    $("stage").innerHTML=`<div class="su">${q.su}</div><div class="q">${q.q}</div>`+q.o.map((t,j)=>`<button class="opt" data-j="${j}">${"ABCD"[j]}. ${t}</button>`).join("")+`<div id="fb"></div>`;
+    $("stage").querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+      const j=+b.dataset.j;$("stage").querySelectorAll(".opt").forEach(x=>x.disabled=true);
+      $("stage").querySelectorAll(".opt")[q.a].classList.add("ok");
+      let msg;
+      if(j===q.a){ok++;st++;const g=10+Math.min(st,5)*2;addXp(g);msg=`✅ Correct! +${g} XP ${st>1?"· 🔥 "+st+" in a row":""}`}
+      else{b.classList.add("no");hp--;st=0;msg="❌ Not quite."}
+      $("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp);
+      $("fb").innerHTML=`<div class="why pop"><b>${msg}</b><br>${q.w}</div><button class="btn" id="nx">${(hp<=0||i+1>=qs.length)?"See result":"Next →"}</button>`;
+      $("nx").onclick=()=>{i++;draw()};
+    });
+  };
+  const end=()=>{$("pg").style.width="100%";const win=hp>0;if(win)addXp(20);
+    $("stage").innerHTML=`<div class="center pop"><div class="big">${win?"🏆":"💔"}</div><h3>${win?"Round complete!":"Out of hearts"}</h3><p>${ok} / ${i} correct ${win?"· +20 bonus XP":""}</p><button class="btn" id="again">Play again</button> <button class="btn alt" id="mn">Menu</button></div>`;
+    $("again").onclick=quiz;$("mn").onclick=home};
+  draw();
+}
+/* ---------- flashcards ---------- */
+function cards(){
+  let deck=shuf(CARDS),i=0,got=0;shell("Flashcard Flip");
+  const draw=()=>{
+    $("pg").style.width=(got/CARDS.length*100)+"%";
+    if(!deck.length){addXp(25);$("stage").innerHTML=`<div class="center pop"><div class="big">🎉</div><h3>Deck cleared! +25 XP</h3><button class="btn" id="again">Again</button> <button class="btn alt" id="mn">Menu</button></div>`;$("again").onclick=cards;$("mn").onclick=home;return}
+    const c=deck[0];
+    $("stage").innerHTML=`<div class="flip" id="fl"><div class="fi"><div class="face">${c[0]}</div><div class="face b">${c[1]}</div></div></div><p class="hint center">Tap the card to flip · ${deck.length} left</p><div class="row" style="justify-content:center"><button class="btn alt" id="ag">🔁 Again</button><button class="btn" id="gt">✅ Got it</button></div>`;
+    $("fl").onclick=()=>$("fl").classList.toggle("f");
+    $("ag").onclick=()=>{deck.push(deck.shift());draw()};
+    $("gt").onclick=()=>{deck.shift();got++;addXp(5);draw()};
+  };draw();
+}
+/* ---------- vouch or trace ---------- */
+function vt(){
+  const qs=shuf(VT);let i=0,ok=0;shell("Vouch or Trace?");
+  const draw=()=>{
+    $("pg").style.width=(i/qs.length*100)+"%";
+    if(i>=qs.length){addXp(ok*8);$("stage").innerHTML=`<div class="center pop"><div class="big">${ok>=5?"🥇":"🥈"}</div><h3>${ok} / ${qs.length}</h3><p>+${ok*8} XP</p><button class="btn" id="again">Again</button> <button class="btn alt" id="mn">Menu</button></div>`;$("again").onclick=vt;$("mn").onclick=home;return}
+    const q=qs[i];
+    $("stage").innerHTML=`<div class="su">Which procedure is this?</div><div class="q">${q[0]}</div><div class="vt"><button class="opt" data-k="V">🔙 VOUCH<br><small>ledger → documents</small></button><button class="opt" data-k="T">➡️ TRACE<br><small>documents → ledger</small></button></div><div id="fb"></div>`;
+    $("stage").querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+      $("stage").querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(x.dataset.k===q[1])x.classList.add("ok")});
+      const good=b.dataset.k===q[1];if(good)ok++;else b.classList.add("no");
+      $("fb").innerHTML=`<div class="why pop"><b>${good?"✅ Yes!":"❌ Not quite."}</b> ${q[2]}</div><button class="btn" id="nx">Next →</button>`;
+      $("nx").onclick=()=>{i++;draw()};
+    });
+  };draw();
+}
+/* ---------- features tab ---------- */
+function feats(){
+  $("feats").innerHTML=FEATS.map((f,i)=>{const v=S.choices[i]||f[2];return `<div class="feat"><div class="t"><b>${f[0]}</b><span>${f[1]}</span></div><div class="seg" data-i="${i}"><button class="k ${v==="k"?"on":""}" data-v="k">Keep</button><button class="m ${v==="m"?"on":""}" data-v="m">Maybe</button><button class="c ${v==="c"?"on":""}" data-v="c">Cut</button></div></div>`}).join("");
+}
+$("feats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.choices[b.parentNode.dataset.i]=b.dataset.v;save();feats()});
+$("notes").value=S.notes||"";$("notes").addEventListener("input",e=>{S.notes=e.target.value;save()});
+/* ---------- Gleim key statements: one sprint per study unit ---------- */
+let D=[];S.mast=S.mast||{};
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const dom=n=>n<=9?"A":n<=12?"B":"C";
+function suCards(){
+  $("sus").innerHTML=D.map(u=>{const m=(S.mast[u.n]||[]).length,t=u.items.length;
+    return `<button class="su-card" data-n="${u.n}"><span class="dm">Domain ${dom(u.n)}</span><b>SU ${u.n}</b><span>${u.name}</span><div class="mbar"><i style="width:${Math.round(m/t*100)}%"></i></div><span>${m} / ${t} mastered</span></button>`}).join("");
+}
+$("sus").addEventListener("click",e=>{const b=e.target.closest(".su-card");if(b)gleim(+b.dataset.n)});
+function applyData(j){
+  const units=Array.isArray(j)?j:j.units;
+  if(!Array.isArray(units)||!units.length||!units[0].items||!units[0].terms)throw new Error("bad file");
+  D=units;QS=(!Array.isArray(j)&&j.quiz)||[];suCards();
+}
+function importUI(msg){
+  $("sus").innerHTML=`<div class="panel" style="grid-column:1/-1"><b>Load your questions (one time)</b><p class="intro">${msg||"This public page has no Gleim text in it. Choose your private <b>questions.json</b> file once. It is saved on this device, so you will not need to do it again."}</p><input type="file" id="qfile" accept=".json,application/json"><p class="hint" id="qmsg"></p></div>`;
+  $("qfile").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
+    r.onload=()=>{try{const j=JSON.parse(r.result);applyData(j);try{localStorage.setItem("ciaData",r.result)}catch(x){$("qmsg").textContent="Loaded, but this browser could not save it. You will need to load it again next time."}}catch(x){$("qmsg").textContent="That file is not a valid questions file."}};
+    r.readAsText(f)};
+}
+try{const s=localStorage.getItem("ciaData");if(s)applyData(JSON.parse(s));else importUI()}catch(e){importUI()}
+$("hub").insertAdjacentHTML("beforeend",'<p class="hint center"><a href="#" id="reload" style="color:var(--mut)">Replace questions file</a></p>');
+$("reload").onclick=e=>{e.preventDefault();importUI("Choose a questions.json file to replace the saved questions.")};
+function gleim(n){
+  const u=D.find(x=>x.n===n),mast=new Set(S.mast[n]||[]);
+  const idx=u.items.map((_,i)=>i);
+  const fresh=shuf(idx.filter(i=>!mast.has(i))),done=shuf(idx.filter(i=>mast.has(i)));
+  const pool=fresh.concat(done).slice(0,Math.min(10,idx.length));
+  let i=0,hp=3,ok=0,st=0;
+  shell(`SU ${n} Sprint`,`<span class="hearts" id="hp"></span>`);
+  const opts=(ti,text,pl)=>{
+    if(pl){const c=shuf(pl.filter(k=>k!==ti)).slice(0,3);return shuf([ti].concat(c))}
+    const right=u.terms[ti],wc=right.split(" ").length,low=text.toLowerCase();
+    const cand=shuf(u.terms.map((t,k)=>k).filter(k=>k!==ti&&u.terms[k].toLowerCase()!==right.toLowerCase()&&!low.includes(u.terms[k].toLowerCase())));
+    const near=cand.slice(0,14).sort((a,b)=>Math.abs(u.terms[a].split(" ").length-wc)-Math.abs(u.terms[b].split(" ").length-wc)).slice(0,3);
+    return shuf([ti].concat(near));
+  };
+  const draw=()=>{
+    $("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp);$("pg").style.width=(i/pool.length*100)+"%";
+    if(hp<=0||i>=pool.length)return end();
+    const k=pool[i],[text,ti,why,pl]=u.items[k],o=opts(ti,text,pl);
+    $("stage").innerHTML=`<div class="su">SU ${n} · ${u.name}</div><div class="stmt">${esc(text).replace(/_____/g,'<span class="blank">_____</span>')}</div>`+o.map((t,j)=>`<button class="opt" data-t="${t}">${"ABCD"[j]}. ${esc(u.terms[t])}</button>`).join("")+`<div id="fb"></div>`;
+    $("stage").querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+      const t=+b.dataset.t;$("stage").querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.t===ti)x.classList.add("ok")});
+      let msg;
+      if(t===ti){ok++;st++;const g=10+Math.min(st,5)*2;addXp(g);msg=`✅ Correct! +${g} XP ${st>1?"· 🔥 "+st+" in a row":""}`;mast.add(k);S.mast[n]=[...mast];save()}
+      else{b.classList.add("no");hp--;st=0;msg="❌ Not quite."}
+      $("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp);
+      const full=esc(text).replace(/_____/g,`<span class="hit">${esc(u.terms[ti])}</span>`);
+      $("fb").innerHTML=`<div class="why pop"><b>${msg}</b><br>Gleim's wording:<br>${full}${why?`<br><br><b>WHY?</b> ${esc(why)}`:""}</div><button class="btn" id="nx">${(hp<=0||i+1>=pool.length)?"See result":"Next →"}</button>`;
+      $("nx").onclick=()=>{i++;draw()};
+    });
+  };
+  const end=()=>{$("pg").style.width="100%";const win=hp>0;if(win)addXp(20);
+    $("stage").innerHTML=`<div class="center pop"><div class="big">${win?"🏆":"💔"}</div><h3>${win?"Sprint complete!":"Out of hearts"}</h3><p>${ok} / ${i} correct ${win?"· +20 bonus XP":""}</p><p class="hint">${(S.mast[n]||[]).length} / ${u.items.length} statements mastered in SU ${n}</p><button class="btn" id="again">Another sprint</button> <button class="btn alt" id="mn">Menu</button></div>`;
+    $("again").onclick=()=>gleim(n);$("mn").onclick=()=>{suCards();home()}};
+  draw();
+}
+feats();hud();
+if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js")}catch(e){}}
+</script>
+</body>
+</html>
