@@ -42,7 +42,7 @@ h2{font-size:15px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;m
       <h2>Pick a game</h2>
       <div class="grid" id="modes"></div>
       <h2>📖 Gleim Key Statements: pick a study unit</h2>
-      <p class="intro">Every statement here is Gleim's exact wording, taken from the text Gleim marks in bold. You see the statement with the key term hidden. Pick the right term.</p>
+      <p class="intro">Pick a unit. You get every main point Gleim marks in it, in book order and Gleim's exact wording: study it part by part, then test yourself by picking the hidden key term.</p>
       <div class="grid" id="sus"><p class="hint">Loading study units…</p></div>
       <h2>Your weak-spot map <span class="sample">sample data, will be fed from your Gleim scores</span></h2>
       <div class="map" id="map"></div>
@@ -113,6 +113,16 @@ textarea{width:100%;background:var(--card);color:var(--tx);border:1px solid var(
 .stmt{font-size:16px;line-height:1.6;margin:6px 0 16px}
 .blank{display:inline-block;min-width:60px;border-bottom:3px solid var(--acc);color:transparent;user-select:none;margin:0 2px}
 .hit{background:color-mix(in srgb,var(--acc2) 30%,transparent);border-radius:4px;padding:0 3px;font-weight:700}
+.cov{background:var(--card2);border-radius:14px;padding:12px 14px;margin:8px 0 12px;font-size:14px}
+.grp{margin:18px 0 6px;font-size:12px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--acc2)}
+.prow{display:flex;gap:10px;align-items:center;background:var(--card2);border-radius:12px;padding:10px 12px;margin-bottom:7px}
+.prow .pt{flex:1;min-width:0}.prow .pt b{display:block;font-size:14px}.prow .pt span{font-size:12px;color:var(--mut)}
+.pb{display:flex;gap:6px}.pb button{border:0;background:var(--card);color:var(--tx);border-radius:10px;padding:9px 11px;font-size:16px;cursor:pointer}
+.pb button:hover{outline:2px solid var(--acc)}
+.big2{font-size:18px;line-height:1.65;margin:12px 0 18px}
+.pt2{position:relative;padding:10px 12px 10px 38px;margin-bottom:8px;background:var(--card2);border-radius:12px;font-size:15px;line-height:1.55}
+.pt2.rd{border-left:4px solid var(--acc2)}.pt2 .no_{position:absolute;left:10px;top:11px;font-size:11px;color:var(--mut);font-weight:700}
+.pt2 .wy{margin-top:6px;font-size:13px;color:var(--mut)}
 .pop{animation:pop .4s}@keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
 </style>
 
@@ -241,18 +251,110 @@ function feats(){
 }
 $("feats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.choices[b.parentNode.dataset.i]=b.dataset.v;save();feats()});
 $("notes").value=S.notes||"";$("notes").addEventListener("input",e=>{S.notes=e.target.value;save()});
-/* ---------- Gleim key statements: one sprint per study unit ---------- */
-let D=[];S.mast=S.mast||{};
+/* ---------- Gleim key statements: guided study of every main point in a unit ---------- */
+let D=[];S.m2=S.m2||{};S.rd=S.rd||{};
 const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const dom=n=>n<=9?"A":n<=12?"B":"C";
-function suCards(){
-  $("sus").innerHTML=D.map(u=>{const m=(S.mast[u.n]||[]).length,t=u.items.length;
-    return `<button class="su-card" data-n="${u.n}"><span class="dm">Domain ${dom(u.n)}</span><b>SU ${u.n}</b><span>${u.name}</span><div class="mbar"><i style="width:${Math.round(m/t*100)}%"></i></div><span>${m} / ${t} mastered</span></button>`}).join("");
+const hid=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return h.toString(36)};
+const isQ=it=>it[1]>=0;
+const uid=(u,k)=>hid(u.items[k][0]);
+const setOf=(map,n)=>new Set(map[n]||[]);
+const mark=(map,n,id)=>{const s=setOf(map,n);if(!s.has(id)){s.add(id);map[n]=[...s];save()}};
+function stmt(u,it,reveal){
+  if(!isQ(it))return esc(it[0]).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
+  const term=esc(u.terms[it[1]]),html=esc(it[0]);
+  if(!it[0].includes("_____"))return reveal?html+`<br><span class="hit">${term}</span>`:html;
+  return html.replace(/_____/g,reveal?`<span class="hit">${term}</span>`:'<span class="blank">_____</span>');
 }
-$("sus").addEventListener("click",e=>{const b=e.target.closest(".su-card");if(b)gleim(+b.dataset.n)});
+function suCards(){
+  $("sus").innerHTML=D.map(u=>{const t=u.items.length,m=setOf(S.m2,u.n).size,r=setOf(S.rd,u.n).size;
+    return `<button class="su-card" data-n="${u.n}"><span class="dm">Domain ${dom(u.n)}</span><b>SU ${u.n}</b><span>${u.name}</span><div class="mbar"><i style="width:${Math.round(r/t*100)}%;background:var(--acc)"></i></div><div class="mbar"><i style="width:${Math.round(m/t*100)}%"></i></div><span>${t} main points · ${r} read · ${m} mastered</span></button>`}).join("");
+}
+$("sus").addEventListener("click",e=>{const b=e.target.closest(".su-card");if(b)unit(+b.dataset.n)});
+function shell2(title,backLabel,backFn,extra){G.hidden=false;$("hub").hidden=true;G.innerHTML=`<div class="panel"><div class="ghead"><button class="back" id="bk">← ${backLabel}</button><b>${title}</b><div class="prog"><i id="pg"></i></div>${extra||""}</div><div id="stage"></div></div>`;$("bk").onclick=backFn;window.scrollTo(0,0)}
+function scopeIdx(u,p){return u.items.map((_,k)=>k).filter(k=>p==null||u.items[k][4]===p)}
+/* ---- unit page: coverage + outline ---- */
+function unit(n,openP){
+  const u=D.find(x=>x.n===n),m=setOf(S.m2,n),r=setOf(S.rd,n),tot=u.items.length;
+  shell2(`SU ${n} · ${u.name}`,"Units",()=>{suCards();home()});
+  const groups=[];u.parts.forEach((lab,p)=>{const seg=lab.split(" › "),g=seg[0];let G0=groups.find(x=>x.g===g);if(!G0){G0={g,rows:[]};groups.push(G0)}G0.rows.push({p,name:seg.slice(1).join(" › ")||"Overview"})});
+  const stat=p=>{const ks=scopeIdx(u,p);let rr=0,mm=0,q=0;ks.forEach(k=>{const id=uid(u,k);if(r.has(id))rr++;if(isQ(u.items[k])){q++;if(m.has(id))mm++}});return{t:ks.length,rr,mm,q}};
+  const all=stat(null);
+  $("stage").innerHTML=`<p class="intro">Every main point Gleim marks in this unit is here, in the order of the book, with Gleim's exact wording. Study a part, then test yourself on it.</p>
+  <div class="cov"><b>${all.t}</b> main points · <b>${all.rr}</b> read · <b>${all.mm}</b> of ${all.q} quizzable mastered
+  <div class="mbar"><i style="width:${Math.round(all.rr/all.t*100)}%;background:var(--acc)"></i></div><div class="mbar"><i style="width:${all.q?Math.round(all.mm/all.q*100):0}%"></i></div></div>
+  <div class="row"><button class="btn" data-a="study">📖 Study the whole unit</button><button class="btn alt" data-a="quiz">⚡ Quiz sprint</button><button class="btn alt" data-a="sheet">🗒️ Cheat sheet</button></div>`+
+  groups.map(g=>`<div class="grp">${esc(g.g)}</div>`+g.rows.map(x=>{const s=stat(x.p);return `<div class="prow"><div class="pt"><b>${esc(x.name)}</b><span>${s.t} point${s.t==1?"":"s"} · ${s.rr} read · ${s.mm}/${s.q} mastered</span><div class="mbar"><i style="width:${Math.round(s.rr/s.t*100)}%;background:var(--acc)"></i></div></div><div class="pb"><button data-a="study" data-p="${x.p}">📖</button><button data-a="quiz" data-p="${x.p}">⚡</button><button data-a="sheet" data-p="${x.p}">🗒️</button></div></div>`}).join("")).join("");
+  $("stage").onclick=e=>{const b=e.target.closest("button");if(!b||!b.dataset.a)return;const p=b.dataset.p===undefined?null:+b.dataset.p;({study,quiz,sheet})[b.dataset.a](n,p)};
+  if(openP!=null){const el=$("stage").querySelector(`[data-p="${openP}"]`);if(el)el.scrollIntoView({block:"center"})}
+}
+const plabel=(u,k)=>esc(u.parts[u.items[k][4]].replace(/ › /g,"  ›  "));
+/* ---- study: read every point in book order ---- */
+function study(n,p){
+  const u=D.find(x=>x.n===n),r=setOf(S.rd,n);
+  let q=scopeIdx(u,p),total=q.length,done=0;
+  shell2(`Study · SU ${n}`,"Unit",()=>unit(n,p));
+  const draw=()=>{
+    $("pg").style.width=(done/total*100)+"%";
+    if(!q.length){addXp(15);$("stage").innerHTML=`<div class="center pop"><div class="big">✅</div><h3>${p==null?"Unit":"Part"} read!</h3><p>${total} main points covered. Now test yourself.</p><button class="btn" id="qz">⚡ Quiz this ${p==null?"unit":"part"}</button> <button class="btn alt" id="bk2">Back to outline</button></div>`;$("qz").onclick=()=>quiz(n,p,true);$("bk2").onclick=()=>unit(n,p);return}
+    const k=q[0],it=u.items[k];
+    $("stage").innerHTML=`<div class="su">${plabel(u,k)} · point ${done+1} of ${total}</div><div class="stmt big2">${stmt(u,it,true)}</div><div class="row"><button class="btn alt" id="lt">🔁 Later</button><button class="btn" id="gt">✅ Got it</button>${isQ(it)?'<button class="btn alt" id="ts">🎯 Test me on this</button>':""}</div><div id="one"></div>`;
+    $("lt").onclick=()=>{q.push(q.shift());draw()};
+    $("gt").onclick=()=>{mark(S.rd,n,uid(u,k));q.shift();done++;addXp(2);draw()};
+    if($("ts"))$("ts").onclick=()=>{$("stage").innerHTML=`<div id="one"></div>`;ask(u,n,k,$("one"),ok=>{if(ok){mark(S.rd,n,uid(u,k))}draw()},"Back to study")};
+  };draw();
+}
+/* ---- one question (used by sprint and by "test me") ---- */
+function optsFor(u,ti,text,pl){
+  if(pl){return shuf([ti].concat(shuf(pl.filter(k=>k!==ti)).slice(0,3)))}
+  const right=u.terms[ti],wc=right.split(" ").length,low=text.toLowerCase();
+  const cand=shuf(u.terms.map((t,k)=>k).filter(k=>k!==ti&&u.terms[k].toLowerCase()!==right.toLowerCase()&&!low.includes(u.terms[k].toLowerCase())));
+  const near=cand.slice(0,14).sort((a,b)=>Math.abs(u.terms[a].split(" ").length-wc)-Math.abs(u.terms[b].split(" ").length-wc)).slice(0,3);
+  return shuf([ti].concat(near));
+}
+function ask(u,n,k,host,cb,nextLabel,streak){
+  const it=u.items[k],ti=it[1],o=optsFor(u,ti,it[0],it[3]);
+  host.innerHTML=`<div class="su">${plabel(u,k)}</div><div class="stmt">${stmt(u,it,false)}</div>`+o.map((t,j)=>`<button class="opt" data-t="${t}">${"ABCD"[j]}. ${esc(u.terms[t])}</button>`).join("")+`<div class="fbx"></div>`;
+  host.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+    const t=+b.dataset.t,good=t===ti;host.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.t===ti)x.classList.add("ok")});
+    let msg;if(good){const s=(streak||0)+1,g=10+Math.min(s,5)*2;addXp(g);msg=`✅ Correct! +${g} XP ${s>1?"· 🔥 "+s+" in a row":""}`;mark(S.m2,n,uid(u,k));mark(S.rd,n,uid(u,k))}else{b.classList.add("no");msg="❌ Not quite."}
+    host.querySelector(".fbx").innerHTML=`<div class="why pop"><b>${msg}</b><br>Gleim's wording:<br>${stmt(u,it,true)}${it[2]?`<br><br><b>WHY?</b> ${esc(it[2])}`:""}</div><button class="btn" id="nx">${nextLabel||"Next →"}</button>`;
+    host.querySelector("#nx").onclick=()=>cb(good);
+  });
+}
+/* ---- quiz sprint (10) or full run over a part / unit ---- */
+function quiz(n,p,full){
+  const u=D.find(x=>x.n===n),m=setOf(S.m2,n);
+  const qs=scopeIdx(u,p).filter(k=>isQ(u.items[k]));
+  if(!qs.length){shell2(`Quiz · SU ${n}`,"Unit",()=>unit(n,p));$("stage").innerHTML='<p class="intro">No quizzable points here (read-only). Use Study or the cheat sheet.</p>';return}
+  const fresh=shuf(qs.filter(k=>!m.has(uid(u,k)))),done=shuf(qs.filter(k=>m.has(uid(u,k))));
+  const pool=full?(fresh.concat(done)):fresh.concat(done).slice(0,Math.min(10,qs.length));
+  let i=0,hp=3,ok=0,st=0;
+  shell2(`${full?"Full run":"Sprint"} · SU ${n}`,"Unit",()=>unit(n,p),full?"":`<span class="hearts" id="hp"></span>`);
+  const hearts=()=>{if(!full)$("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp)};
+  const draw=()=>{
+    hearts();$("pg").style.width=(i/pool.length*100)+"%";
+    if((!full&&hp<=0)||i>=pool.length)return end();
+    ask(u,n,pool[i],$("stage"),good=>{if(good){ok++;st++}else{st=0;if(!full)hp--}i++;draw()},(i+1>=pool.length||(!full&&hp<=1&&false))?"See result":"Next →",st);
+  };
+  const end=()=>{$("pg").style.width="100%";const win=full||hp>0;if(win)addXp(20);
+    $("stage").innerHTML=`<div class="center pop"><div class="big">${win?"🏆":"💔"}</div><h3>${win?"Round complete!":"Out of hearts"}</h3><p>${ok} / ${i} correct ${win?"· +20 bonus XP":""}</p><button class="btn" id="again">Again</button> <button class="btn alt" id="mn">Back to outline</button></div>`;
+    $("again").onclick=()=>quiz(n,p,full);$("mn").onclick=()=>unit(n,p)};
+  draw();
+}
+/* ---- cheat sheet: every point of the part, all in one scroll ---- */
+function sheet(n,p){
+  const u=D.find(x=>x.n===n),r=setOf(S.rd,n),ks=scopeIdx(u,p);
+  shell2(`Cheat sheet · SU ${n}`,"Unit",()=>unit(n,p));
+  let last=-1,html=`<p class="intro">${ks.length} main points, in book order. Key terms are highlighted.</p><div class="row"><button class="btn" id="allr">✅ Mark all as read</button></div>`;
+  ks.forEach((k,j)=>{const it=u.items[k];if(it[4]!==last){last=it[4];html+=`<div class="grp">${esc(u.parts[it[4]]).replace(/ › /g,"  ›  ")}</div>`}
+    html+=`<div class="pt2${r.has(uid(u,k))?" rd":""}"><span class="no_">${j+1}</span>${stmt(u,it,true)}${it[2]?`<div class="wy"><b>WHY?</b> ${esc(it[2])}</div>`:""}</div>`});
+  $("stage").innerHTML=html;
+  $("allr").onclick=()=>{const s=setOf(S.rd,n);ks.forEach(k=>s.add(uid(u,k)));S.rd[n]=[...s];save();addXp(5);sheet(n,p)};
+}
 function applyData(j){
   const units=Array.isArray(j)?j:j.units;
-  if(!Array.isArray(units)||!units.length||!units[0].items||!units[0].terms)throw new Error("bad file");
+  if(!Array.isArray(units)||!units.length||!units[0].items||!units[0].terms||!units[0].parts)throw new Error("bad file");
   D=units;QS=(!Array.isArray(j)&&j.quiz)||[];suCards();
 }
 function saveQ(raw){try{localStorage.setItem("ciaData",raw);return true}catch(x){return false}}
@@ -277,41 +379,6 @@ function importUI(msg){
 try{const s=localStorage.getItem("ciaData");if(s)applyData(JSON.parse(s));else importUI()}catch(e){importUI()}
 $("hub").insertAdjacentHTML("beforeend",'<p class="hint center"><a href="#" id="reload" style="color:var(--mut)">Re-enter passcode / replace questions</a></p>');
 $("reload").onclick=e=>{e.preventDefault();importUI("Type your passcode again to replace the saved questions.")};
-function gleim(n){
-  const u=D.find(x=>x.n===n),mast=new Set(S.mast[n]||[]);
-  const idx=u.items.map((_,i)=>i);
-  const fresh=shuf(idx.filter(i=>!mast.has(i))),done=shuf(idx.filter(i=>mast.has(i)));
-  const pool=fresh.concat(done).slice(0,Math.min(10,idx.length));
-  let i=0,hp=3,ok=0,st=0;
-  shell(`SU ${n} Sprint`,`<span class="hearts" id="hp"></span>`);
-  const opts=(ti,text,pl)=>{
-    if(pl){const c=shuf(pl.filter(k=>k!==ti)).slice(0,3);return shuf([ti].concat(c))}
-    const right=u.terms[ti],wc=right.split(" ").length,low=text.toLowerCase();
-    const cand=shuf(u.terms.map((t,k)=>k).filter(k=>k!==ti&&u.terms[k].toLowerCase()!==right.toLowerCase()&&!low.includes(u.terms[k].toLowerCase())));
-    const near=cand.slice(0,14).sort((a,b)=>Math.abs(u.terms[a].split(" ").length-wc)-Math.abs(u.terms[b].split(" ").length-wc)).slice(0,3);
-    return shuf([ti].concat(near));
-  };
-  const draw=()=>{
-    $("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp);$("pg").style.width=(i/pool.length*100)+"%";
-    if(hp<=0||i>=pool.length)return end();
-    const k=pool[i],[text,ti,why,pl]=u.items[k],o=opts(ti,text,pl);
-    $("stage").innerHTML=`<div class="su">SU ${n} · ${u.name}</div><div class="stmt">${esc(text).replace(/_____/g,'<span class="blank">_____</span>')}</div>`+o.map((t,j)=>`<button class="opt" data-t="${t}">${"ABCD"[j]}. ${esc(u.terms[t])}</button>`).join("")+`<div id="fb"></div>`;
-    $("stage").querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
-      const t=+b.dataset.t;$("stage").querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.t===ti)x.classList.add("ok")});
-      let msg;
-      if(t===ti){ok++;st++;const g=10+Math.min(st,5)*2;addXp(g);msg=`✅ Correct! +${g} XP ${st>1?"· 🔥 "+st+" in a row":""}`;mast.add(k);S.mast[n]=[...mast];save()}
-      else{b.classList.add("no");hp--;st=0;msg="❌ Not quite."}
-      $("hp").textContent="❤️".repeat(hp)+"🖤".repeat(3-hp);
-      const full=esc(text).replace(/_____/g,`<span class="hit">${esc(u.terms[ti])}</span>`);
-      $("fb").innerHTML=`<div class="why pop"><b>${msg}</b><br>Gleim's wording:<br>${full}${why?`<br><br><b>WHY?</b> ${esc(why)}`:""}</div><button class="btn" id="nx">${(hp<=0||i+1>=pool.length)?"See result":"Next →"}</button>`;
-      $("nx").onclick=()=>{i++;draw()};
-    });
-  };
-  const end=()=>{$("pg").style.width="100%";const win=hp>0;if(win)addXp(20);
-    $("stage").innerHTML=`<div class="center pop"><div class="big">${win?"🏆":"💔"}</div><h3>${win?"Sprint complete!":"Out of hearts"}</h3><p>${ok} / ${i} correct ${win?"· +20 bonus XP":""}</p><p class="hint">${(S.mast[n]||[]).length} / ${u.items.length} statements mastered in SU ${n}</p><button class="btn" id="again">Another sprint</button> <button class="btn alt" id="mn">Menu</button></div>`;
-    $("again").onclick=()=>gleim(n);$("mn").onclick=()=>{suCards();home()}};
-  draw();
-}
 feats();hud();
 if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js")}catch(e){}}
 </script>
