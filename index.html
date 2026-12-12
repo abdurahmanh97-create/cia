@@ -255,15 +255,28 @@ function applyData(j){
   if(!Array.isArray(units)||!units.length||!units[0].items||!units[0].terms)throw new Error("bad file");
   D=units;QS=(!Array.isArray(j)&&j.quiz)||[];suCards();
 }
+function saveQ(raw){try{localStorage.setItem("ciaData",raw);return true}catch(x){return false}}
+async function decryptEnc(enc,pass){
+  const u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:u(enc.s),iterations:enc.i,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);
+  const buf=await crypto.subtle.decrypt({name:"AES-GCM",iv:u(enc.n)},key,u(enc.c));
+  return new TextDecoder().decode(buf);
+}
 function importUI(msg){
-  $("sus").innerHTML=`<div class="panel" style="grid-column:1/-1"><b>Load your questions (one time)</b><p class="intro">${msg||"This public page has no Gleim text in it. Choose your private <b>questions.json</b> file once. It is saved on this device, so you will not need to do it again."}</p><input type="file" id="qfile" accept=".json,application/json"><p class="hint" id="qmsg"></p></div>`;
+  $("sus").innerHTML=`<div class="panel" style="grid-column:1/-1"><b>Unlock your questions (one time on this device)</b><p class="intro">${msg||"Type your passcode. The questions are saved on this device after that, so you will not need it again."}</p><input id="pass" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--card2);color:var(--tx);font:inherit"><div><button class="btn" id="unlock">Unlock</button></div><p class="hint" id="qmsg"></p><p class="hint">No passcode? Choose your questions.json file instead: <input type="file" id="qfile" accept=".json,application/json"></p></div>`;
+  $("unlock").onclick=async()=>{
+    const p=$("pass").value.trim().toLowerCase();if(!p)return;$("qmsg").textContent="Unlocking…";
+    try{const enc=await (await fetch("questions.enc")).json();const raw=await decryptEnc(enc,p);const j=JSON.parse(raw);applyData(j);if(!saveQ(raw))$("qmsg").textContent="Unlocked, but this browser could not save it.";}
+    catch(x){$("qmsg").textContent="Wrong passcode, or the questions file could not be loaded."}
+  };
   $("qfile").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
-    r.onload=()=>{try{const j=JSON.parse(r.result);applyData(j);try{localStorage.setItem("ciaData",r.result)}catch(x){$("qmsg").textContent="Loaded, but this browser could not save it. You will need to load it again next time."}}catch(x){$("qmsg").textContent="That file is not a valid questions file."}};
+    r.onload=()=>{try{const j=JSON.parse(r.result);applyData(j);saveQ(r.result)}catch(x){$("qmsg").textContent="That file is not a valid questions file."}};
     r.readAsText(f)};
 }
 try{const s=localStorage.getItem("ciaData");if(s)applyData(JSON.parse(s));else importUI()}catch(e){importUI()}
-$("hub").insertAdjacentHTML("beforeend",'<p class="hint center"><a href="#" id="reload" style="color:var(--mut)">Replace questions file</a></p>');
-$("reload").onclick=e=>{e.preventDefault();importUI("Choose a questions.json file to replace the saved questions.")};
+$("hub").insertAdjacentHTML("beforeend",'<p class="hint center"><a href="#" id="reload" style="color:var(--mut)">Re-enter passcode / replace questions</a></p>');
+$("reload").onclick=e=>{e.preventDefault();importUI("Type your passcode again to replace the saved questions.")};
 function gleim(n){
   const u=D.find(x=>x.n===n),mast=new Set(S.mast[n]||[]);
   const idx=u.items.map((_,i)=>i);
