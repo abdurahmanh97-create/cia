@@ -119,6 +119,7 @@ textarea{width:100%;background:var(--card);color:var(--tx);border:1px solid var(
 .prow .pt{flex:1;min-width:0}.prow .pt b{display:block;font-size:14px}.prow .pt span{font-size:12px;color:var(--mut)}
 .pb{display:flex;gap:6px}.pb button{border:0;background:var(--card);color:var(--tx);border-radius:10px;padding:9px 11px;font-size:16px;cursor:pointer}
 .pb button:hover{outline:2px solid var(--acc)}
+.cx{margin:0 0 16px;padding:10px 12px;border-left:4px solid var(--acc);background:var(--card2);border-radius:10px;font-size:14px;line-height:1.6}.cx p{margin:6px 0 0}.cx b{color:var(--acc2)}
 .big2{font-size:18px;line-height:1.65;margin:12px 0 18px}
 .pt2{position:relative;padding:10px 12px 10px 38px;margin-bottom:8px;background:var(--card2);border-radius:12px;font-size:15px;line-height:1.55}
 .pt2.rd{border-left:4px solid var(--acc2)}.pt2 .no_{position:absolute;left:10px;top:11px;font-size:11px;color:var(--mut);font-weight:700}
@@ -288,6 +289,7 @@ function unit(n,openP){
   $("stage").onclick=e=>{const b=e.target.closest("button");if(!b||!b.dataset.a)return;const p=b.dataset.p===undefined?null:+b.dataset.p;({study,quiz,sheet})[b.dataset.a](n,p)};
   if(openP!=null){const el=$("stage").querySelector(`[data-p="${openP}"]`);if(el)el.scrollIntoView({block:"center"})}
 }
+const cx=it=>it[5]?`<div class="cx"><b>📘 Gleim explains</b>${esc(it[5]).split(" ¶ ").map(x=>`<p>${x}</p>`).join("")}</div>`:"";
 const plabel=(u,k)=>esc(u.parts[u.items[k][4]].replace(/ › /g,"  ›  "));
 /* ---- study: read every point in book order ---- */
 function study(n,p){
@@ -298,7 +300,7 @@ function study(n,p){
     $("pg").style.width=(done/total*100)+"%";
     if(!q.length){addXp(15);$("stage").innerHTML=`<div class="center pop"><div class="big">✅</div><h3>${p==null?"Unit":"Part"} read!</h3><p>${total} main points covered. Now test yourself.</p><button class="btn" id="qz">⚡ Quiz this ${p==null?"unit":"part"}</button> <button class="btn alt" id="bk2">Back to outline</button></div>`;$("qz").onclick=()=>quiz(n,p,true);$("bk2").onclick=()=>unit(n,p);return}
     const k=q[0],it=u.items[k];
-    $("stage").innerHTML=`<div class="su">${plabel(u,k)} · point ${done+1} of ${total}</div><div class="stmt big2">${stmt(u,it,true)}</div><div class="row"><button class="btn alt" id="lt">🔁 Later</button><button class="btn" id="gt">✅ Got it</button>${isQ(it)?'<button class="btn alt" id="ts">🎯 Test me on this</button>':""}</div><div id="one"></div>`;
+    $("stage").innerHTML=`<div class="su">${plabel(u,k)} · point ${done+1} of ${total}</div><div class="stmt big2">${stmt(u,it,true)}</div>${cx(it)}<div class="row"><button class="btn alt" id="lt">🔁 Later</button><button class="btn" id="gt">✅ Got it</button>${isQ(it)?'<button class="btn alt" id="ts">🎯 Test me on this</button>':""}</div><div id="one"></div>`;
     $("lt").onclick=()=>{q.push(q.shift());draw()};
     $("gt").onclick=()=>{mark(S.rd,n,uid(u,k));q.shift();done++;addXp(2);draw()};
     if($("ts"))$("ts").onclick=()=>{$("stage").innerHTML=`<div id="one"></div>`;ask(u,n,k,$("one"),ok=>{if(ok){mark(S.rd,n,uid(u,k))}draw()},"Back to study")};
@@ -318,7 +320,7 @@ function ask(u,n,k,host,cb,nextLabel,streak){
   host.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
     const t=+b.dataset.t,good=t===ti;host.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.t===ti)x.classList.add("ok")});
     let msg;if(good){const s=(streak||0)+1,g=10+Math.min(s,5)*2;addXp(g);msg=`✅ Correct! +${g} XP ${s>1?"· 🔥 "+s+" in a row":""}`;mark(S.m2,n,uid(u,k));mark(S.rd,n,uid(u,k))}else{b.classList.add("no");msg="❌ Not quite."}
-    host.querySelector(".fbx").innerHTML=`<div class="why pop"><b>${msg}</b><br>Gleim's wording:<br>${stmt(u,it,true)}${it[2]?`<br><br><b>WHY?</b> ${esc(it[2])}`:""}</div><button class="btn" id="nx">${nextLabel||"Next →"}</button>`;
+    host.querySelector(".fbx").innerHTML=`<div class="why pop"><b>${msg}</b><br>Gleim's wording:<br>${stmt(u,it,true)}${it[2]?`<br><br><b>WHY?</b> ${esc(it[2])}`:""}${cx(it)}</div><button class="btn" id="nx">${nextLabel||"Next →"}</button>`;
     host.querySelector("#nx").onclick=()=>cb(good);
   });
 }
@@ -348,7 +350,7 @@ function sheet(n,p){
   shell2(`Cheat sheet · SU ${n}`,"Unit",()=>unit(n,p));
   let last=-1,html=`<p class="intro">${ks.length} main points, in book order. Key terms are highlighted.</p><div class="row"><button class="btn" id="allr">✅ Mark all as read</button></div>`;
   ks.forEach((k,j)=>{const it=u.items[k];if(it[4]!==last){last=it[4];html+=`<div class="grp">${esc(u.parts[it[4]]).replace(/ › /g,"  ›  ")}</div>`}
-    html+=`<div class="pt2${r.has(uid(u,k))?" rd":""}"><span class="no_">${j+1}</span>${stmt(u,it,true)}${it[2]?`<div class="wy"><b>WHY?</b> ${esc(it[2])}</div>`:""}</div>`});
+    html+=`<div class="pt2${r.has(uid(u,k))?" rd":""}"><span class="no_">${j+1}</span>${stmt(u,it,true)}${it[2]?`<div class="wy"><b>WHY?</b> ${esc(it[2])}</div>`:""}${cx(it)}</div>`});
   $("stage").innerHTML=html;
   $("allr").onclick=()=>{const s=setOf(S.rd,n);ks.forEach(k=>s.add(uid(u,k)));S.rd[n]=[...s];save();addXp(5);sheet(n,p)};
 }
